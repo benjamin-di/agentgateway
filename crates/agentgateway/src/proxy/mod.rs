@@ -833,6 +833,7 @@ fn bearer_challenge(
 fn invalid_token_description(error: &http::jwt::TokenError) -> Option<&'static str> {
 	use crate::http::jwt::TokenError;
 	match error {
+		TokenError::Expired => Some("The bearer token has expired"),
 		TokenError::Invalid(error)
 			if *error.kind() == jsonwebtoken::errors::ErrorKind::ExpiredSignature =>
 		{
@@ -842,6 +843,10 @@ fn invalid_token_description(error: &http::jwt::TokenError) -> Option<&'static s
 		| TokenError::InvalidHeader(_)
 		| TokenError::MissingKeyId
 		| TokenError::UnknownKeyId(_)
+		| TokenError::NotYetValid
+		| TokenError::IssuedInFuture
+		| TokenError::InvalidTimestamps
+		| TokenError::ExcessiveLifetime
 		| TokenError::ExpiredSigningKeys => Some("The bearer token is invalid"),
 		TokenError::Missing | TokenError::CredentialRemoval(_) => None,
 	}
@@ -1362,5 +1367,30 @@ mod tests {
 
 		assert_eq!(err.external_message(), "connection refused");
 		assert!(err.to_string().contains("connection refused"));
+	}
+
+	#[test]
+	fn strict_token_errors_emit_rfc6750_invalid_token_challenges() {
+		use crate::http::jwt::TokenError;
+		let meta = Some("https://gateway.example/.well-known/oauth-protected-resource/all/mcp");
+		let expired = bearer_challenge(meta, Some(&TokenError::Expired));
+		assert!(expired.contains("resource_metadata="));
+		assert!(expired.contains("error=\"invalid_token\""));
+		assert!(expired.contains("error_description=\"The bearer token has expired\""));
+		for error in [
+			TokenError::NotYetValid,
+			TokenError::IssuedInFuture,
+			TokenError::InvalidTimestamps,
+			TokenError::ExcessiveLifetime,
+			TokenError::ExpiredSigningKeys,
+		] {
+			let challenge = bearer_challenge(meta, Some(&error));
+			assert!(challenge.contains("resource_metadata="));
+			assert!(challenge.contains("error=\"invalid_token\""));
+			assert!(challenge.contains("error_description=\"The bearer token is invalid\""));
+		}
+		let missing = bearer_challenge(meta, Some(&TokenError::Missing));
+		assert!(missing.contains("resource_metadata="));
+		assert!(!missing.contains("error=\"invalid_token\""));
 	}
 }
