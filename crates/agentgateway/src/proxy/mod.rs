@@ -866,7 +866,8 @@ fn invalid_token_description(error: &http::jwt::TokenError) -> Option<&'static s
 		TokenError::Invalid(_)
 		| TokenError::InvalidHeader(_)
 		| TokenError::MissingKeyId
-		| TokenError::UnknownKeyId(_) => Some("The bearer token is invalid"),
+		| TokenError::UnknownKeyId(_)
+		| TokenError::ExpiredSigningKeys => Some("The bearer token is invalid"),
 		TokenError::Missing | TokenError::CredentialRemoval(_) => None,
 	}
 }
